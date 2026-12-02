@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using ConviTEC.Core.Contratos;
+using ConviTEC.Core.Estructuras;
 using ConviTEC.Core.Mensajes;
 using ConviTEC.Core.Modelos;
 
@@ -335,13 +336,12 @@ public class ServicioPedidos
     // ==================== Asignación de proveedores (D-02) ====================
 
     // Arma las líneas del pedido diciendo de qué sede sale cada parte. Devuelve null (y el motivo)
-    // si ni sumando toda la cadena alcanza algún producto.
+    // si ni sumando toda la cadena alcanza algún producto. Las líneas se van juntando en una ListaDinamica
+    // (rol A, diseño Tabla 10) porque no se sabe de antemano cuántas sedes pondrán cada producto.
     private DetallePedido[]? Asignar(Producto[] productos, int[] cantidades, out string motivo)
     {
         string[] sedes = global.Sedes();
-        // Como mucho, cada producto sale de esta sede más todas las demás.
-        var temporal = new DetallePedido[productos.Length * (sedes.Length + 1)];
-        int cantidad = 0;
+        var detalles = new ListaDinamica<DetallePedido>();
 
         for (int i = 0; i < productos.Length; i++)
         {
@@ -354,7 +354,7 @@ public class ServicioPedidos
             int tomar = Math.Min(faltante, local);
             if (tomar > 0)
             {
-                temporal[cantidad++] = new DetallePedido(p.Codigo, p.Nombre, tomar, p.Precio, codigoSede);
+                detalles.Agregar(new DetallePedido(p.Codigo, p.Nombre, tomar, p.Precio, codigoSede));
                 faltante -= tomar;
             }
 
@@ -385,15 +385,13 @@ public class ServicioPedidos
 
                 usada[mejor] = true;
                 tomar = Math.Min(faltante, mejorDisponible);
-                temporal[cantidad++] = new DetallePedido(p.Codigo, p.Nombre, tomar, p.Precio, sedes[mejor]);
+                detalles.Agregar(new DetallePedido(p.Codigo, p.Nombre, tomar, p.Precio, sedes[mejor]));
                 faltante -= tomar;
             }
         }
 
-        var resultado = new DetallePedido[cantidad];
-        Array.Copy(temporal, resultado, cantidad);
         motivo = "";
-        return resultado;
+        return detalles.ComoArreglo();
     }
 
     private int SumaOtras(string[] sedes, string codigoProducto)
