@@ -10,6 +10,7 @@ const Api = (function () {
     { id: "pedidos", texto: "Pedidos", url: "pedidos.html" },
     { id: "catalogo", texto: "Catálogo", url: "catalogo.html" },
     { id: "inventario", texto: "Inventario", url: "inventario.html" },
+    { id: "entregas", texto: "Entregas", url: "entregas.html" },
     { id: "ventas", texto: "Ventas", url: "ventas.html" },
     { id: "estadisticas", texto: "Estadísticas", url: "estadisticas.html" }
   ];
