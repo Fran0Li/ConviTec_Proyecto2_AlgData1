@@ -34,13 +34,13 @@ public static class ArranqueSede
         }
         registrar("Catálogo: " + catalogo.Length + " productos. Inventario: " + inventario.Length + " líneas.");
 
-        // 3. Reservas. Falta liberar las vencidas (servicio de reservas, rol C).
+        // 3. Reservas. Las vencidas las libera MensajeriaSede al arrancar (rol C).
         RegistroReservasArchivo reservas =
             new RegistroReservasArchivo(repositorio.RutaDe(RepositorioSedeArchivos.ArchivoReservas));
         registrar("Reservas guardadas: " + reservas.Cantidad + " (pendientes: " + reservas.Pendientes().Length + ").");
 
-        // 4. Pedidos y ventas. El registro de pedidos deja los contadores al día. Falta cancelar los que
-        // quedaron esperando reservas (servicio de pedidos, rol C).
+        // 4. Pedidos y ventas. El registro de pedidos deja los contadores al día. Los que quedaron
+        // esperando reservas los cancela MensajeriaSede al arrancar (rol C).
         AlmacenContadores contadores = new AlmacenContadores(repositorio);
         RegistroPedidosArchivo pedidos = new RegistroPedidosArchivo(repositorio, contadores);
         Venta[] ventas = repositorio.LeerVentas();
@@ -48,7 +48,8 @@ public static class ArranqueSede
             ", pendientes de entrega: " + pedidos.Pendientes().Length + "). Ventas: " + ventas.Length +
             ". Últimos consecutivos: pedido " + contadores.UltimoPedido + ", venta " + contadores.UltimaVenta + ".");
 
-        // 5. La copia de las otras sedes se reconstruye sin abrir sus carpetas.
+        // 5. La copia de las otras sedes se reconstruye sin abrir sus carpetas. MensajeriaSede la pone
+        // al día pidiéndole su inventario a las demás por RabbitMQ (rol C).
         InventarioDeSede[] global = repositorio.LeerInventarioGlobal();
         ServicioInventarioGlobal servicioGlobal = new ServicioInventarioGlobal(
             sede.Codigo, sedesConocidas, catalogo, servicioInventario, global, repositorio);
