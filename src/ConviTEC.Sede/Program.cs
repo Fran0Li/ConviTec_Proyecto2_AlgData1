@@ -77,6 +77,7 @@ builder.Services.AddSingleton(servicios.Inventario);
 builder.Services.AddSingleton<IInventarioReservas>(servicios.Inventario);
 builder.Services.AddSingleton(servicios.InventarioGlobal);
 builder.Services.AddSingleton<IInventarioGlobal>(servicios.InventarioGlobal);
+builder.Services.AddSingleton(new ServicioEstadisticas(servicios.Repositorio));
 var busInventario = new BusRabbitMQ(rabbit, Console.WriteLine);
 var sincronizacionInventario = new ServicioSincronizacion(
     sede.Codigo, servicios.Inventario, servicios.InventarioGlobal, busInventario, Console.WriteLine);
