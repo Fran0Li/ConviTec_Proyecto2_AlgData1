@@ -1,5 +1,6 @@
 using System;
 using ConviTEC.Core.Configuracion;
+using ConviTEC.Core.Estructuras;
 using ConviTEC.Core.Modelos;
 using ConviTEC.Core.Servicios;
 using ConviTEC.Sede.Arranque;
@@ -72,7 +73,8 @@ public class EntregasController : ControllerBase
         return salida ?? HorarioSalidas.ProximaSalida(DateTime.Now);
     }
 
-    // Agrega las ventas nuevas al final de ventas.json
+    // Agrega las ventas nuevas al final del historial de ventas (ventas.json). El historial se arma en una
+    // ListaDinamica (rol A, diseño Tabla 10): se cargan las anteriores, se agregan las nuevas y se guarda todo.
     private void GuardarVentas(Venta[] nuevas)
     {
         if (nuevas.Length == 0)
@@ -81,12 +83,12 @@ public class EntregasController : ControllerBase
         lock (candadoVentas)
         {
             Venta[] anteriores = servicios.Repositorio.LeerVentas();
-            Venta[] todas = new Venta[anteriores.Length + nuevas.Length];
+            var historial = new ListaDinamica<Venta>(anteriores.Length + nuevas.Length);
             for (int i = 0; i < anteriores.Length; i++)
-                todas[i] = anteriores[i];
+                historial.Agregar(anteriores[i]);
             for (int i = 0; i < nuevas.Length; i++)
-                todas[anteriores.Length + i] = nuevas[i];
-            servicios.Repositorio.GuardarVentas(todas);
+                historial.Agregar(nuevas[i]);
+            servicios.Repositorio.GuardarVentas(historial.ComoArreglo());
         }
     }
 }

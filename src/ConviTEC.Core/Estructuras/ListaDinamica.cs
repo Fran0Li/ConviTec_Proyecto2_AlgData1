@@ -37,6 +37,15 @@ public sealed class ListaDinamica<T>
         return elementos[indice];
     }
 
+    // Cambia el elemento de esa posición por otro y devuelve el que estaba. O(1).
+    public T Reemplazar(int indice, T valor)
+    {
+        ValidarIndice(indice);
+        T anterior = elementos[indice];
+        elementos[indice] = valor;
+        return anterior;
+    }
+
     public T RemoverEn(int indice)
     {
         ValidarIndice(indice);

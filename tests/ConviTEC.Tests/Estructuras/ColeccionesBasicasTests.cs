@@ -73,4 +73,19 @@ public class ColeccionesBasicasTests
         Assert.Equal(1, lista.Cantidad);
         Assert.Equal(7, lista.ComoArreglo()[0]);
     }
+
+    [Fact]
+    public void ListaDinamicaReemplazaPorPosicionSinCambiarLaCantidad()
+    {
+        ListaDinamica<string> lista = new();
+        lista.Agregar("a");
+        lista.Agregar("b");
+        lista.Agregar("c");
+
+        Assert.Equal("b", lista.Reemplazar(1, "B"));
+        Assert.Equal(new[] { "a", "B", "c" }, lista.ComoArreglo());
+        Assert.Equal(3, lista.Cantidad);
+        Assert.Throws<ArgumentOutOfRangeException>(() => lista.Reemplazar(3, "x"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => lista.Reemplazar(-1, "x"));
+    }
 }
