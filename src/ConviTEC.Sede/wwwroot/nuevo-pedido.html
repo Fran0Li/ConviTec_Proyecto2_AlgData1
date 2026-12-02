@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ConviTEC · Nuevo pedido</title>
+  <link rel="stylesheet" href="css/estilos.css">
+  <link rel="stylesheet" href="css/nuevo-pedido.css">
+</head>
+<body>
+  <header class="sede"></header>
+  <main>
+    <h2>Nuevo pedido</h2>
+    <p>Escriba la cantidad de cada producto que lleva el cliente y elija el punto de entrega.
+       Si la sede no tiene todo, el sistema lo pide a las otras sedes y puede tardar unos segundos.</p>
+    <div id="mensaje"></div>
+    <div id="resultado"></div>
+
+    <form id="form-pedido" novalidate>
+      <div class="campo">
+        <label for="destino">Punto de entrega</label>
+        <select id="destino"></select>
+      </div>
+
+      <div id="catalogo"></div>
+
+      <div class="acciones">
+        <button type="submit" id="btnEnviar">Enviar pedido</button>
+        <button type="button" id="btnLimpiar" class="secundario">Limpiar cantidades</button>
+      </div>
+    </form>
+  </main>
+  <script src="js/api.js"></script>
+  <script src="js/nuevo-pedido.js"></script>
+</body>
+</html>
