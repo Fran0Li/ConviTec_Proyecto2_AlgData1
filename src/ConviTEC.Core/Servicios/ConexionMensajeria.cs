@@ -62,9 +62,10 @@ public class ConexionMensajeria
         if (cancelados > 0)
             registrar("Arranque: se cancelaron " + cancelados + " pedidos que esperaban reservas.");
 
-        // Paso 5: pedir a las demás su inventario para poner al día la copia global.
+        // Paso 5: pedir a las demás su inventario para poner al día la copia global, y anunciarles el
+        // propio para que las que ya estaban encendidas también se enteren de esta sede.
         if (busIniciado)
-            await sincronizacion.PedirSincronizacionAsync();
+            await SincronizarAsync();
     }
 
     // Se llama cada 30 segundos. Libera las reservas que pasaron sus 5 minutos y, si RabbitMQ no
@@ -77,11 +78,17 @@ public class ConexionMensajeria
             registrar("Se liberaron " + vencidas + " reservas vencidas.");
 
         if (!busIniciado && await IntentarConectarAsync())
-            await sincronizacion.PedirSincronizacionAsync();
+            await SincronizarAsync();
     }
 
     // Al apagar la sede: deja de recibir mensajes y cierra la conexión.
     public Task DetenerAsync() => bus.DetenerAsync();
+
+    private async Task SincronizarAsync()
+    {
+        await sincronizacion.PedirSincronizacionAsync();
+        await sincronizacion.AnunciarInventarioAsync();
+    }
 
     private async Task<bool> IntentarConectarAsync()
     {
