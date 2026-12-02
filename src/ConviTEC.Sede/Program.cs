@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json.Serialization;
 using ConviTEC.Core.Configuracion;
 using ConviTEC.Core.Contratos;
+using ConviTEC.Core.Servicios;
 using ConviTEC.Mensajeria;
 using ConviTEC.Sede.Arranque;
 using Microsoft.AspNetCore.Builder;
@@ -10,6 +11,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 // Punto de entrada de una sede (API REST + frontend en wwwroot).
 // Cada sede es esta misma aplicación con otra configuración:
@@ -54,7 +56,9 @@ try
     rabbit.Validar();
 
     // Reconstruye las estructuras de la sede desde sus archivos. Si alguno está dañado, no se levanta.
-    servicios = ArranqueSede.Iniciar(sede, Console.WriteLine);
+    string[] sedesConocidas = builder.Configuration.GetSection("SedesConocidas").Get<string[]>()
+        ?? throw new InvalidOperationException("Falta SedesConocidas en appsettings.json.");
+    servicios = ArranqueSede.Iniciar(sede, Console.WriteLine, sedesConocidas);
 }
 catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or FormatException)
 {
@@ -69,6 +73,16 @@ builder.Services.AddSingleton(servicios);
 builder.Services.AddSingleton(servicios.Destinos);
 builder.Services.AddSingleton(servicios.Pedidos);
 builder.Services.AddSingleton<IRegistroPedidos>(servicios.Pedidos);
+builder.Services.AddSingleton(servicios.Inventario);
+builder.Services.AddSingleton<IInventarioReservas>(servicios.Inventario);
+builder.Services.AddSingleton(servicios.InventarioGlobal);
+builder.Services.AddSingleton<IInventarioGlobal>(servicios.InventarioGlobal);
+var busInventario = new BusRabbitMQ(rabbit, Console.WriteLine);
+var sincronizacionInventario = new ServicioSincronizacion(
+    sede.Codigo, servicios.Inventario, servicios.InventarioGlobal, busInventario, Console.WriteLine);
+builder.Services.AddSingleton(sincronizacionInventario);
+builder.Services.AddSingleton<IHostedService>(new MensajeriaInventario(
+    sede.Codigo, busInventario, sincronizacionInventario));
 
 // Los estados salen como texto ("Pendiente") y no como número, para que el frontend los muestre tal cual.
 builder.Services.AddControllers()
