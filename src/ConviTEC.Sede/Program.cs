@@ -78,12 +78,20 @@ builder.Services.AddSingleton<IInventarioReservas>(servicios.Inventario);
 builder.Services.AddSingleton(servicios.InventarioGlobal);
 builder.Services.AddSingleton<IInventarioGlobal>(servicios.InventarioGlobal);
 builder.Services.AddSingleton(new ServicioEstadisticas(servicios.Repositorio));
-var busInventario = new BusRabbitMQ(rabbit, Console.WriteLine);
-var sincronizacionInventario = new ServicioSincronizacion(
-    sede.Codigo, servicios.Inventario, servicios.InventarioGlobal, busInventario, Console.WriteLine);
-builder.Services.AddSingleton(sincronizacionInventario);
-builder.Services.AddSingleton<IHostedService>(new MensajeriaInventario(
-    sede.Codigo, busInventario, sincronizacionInventario));
+
+// Mensajería entre sedes (rol C). Un solo bus para los tres servicios; ConexionMensajeria los conecta
+// a un solo despachador y MensajeriaSede la arranca con la API (pasos 3 a 5 del diseño 5.10).
+var bus = new BusRabbitMQ(rabbit, Console.WriteLine);
+var reservas = new ServicioReservas(sede.Codigo, servicios.Inventario, servicios.Reservas, bus,
+    registrar: Console.WriteLine);
+var pedidos = new ServicioPedidos(sede.Codigo, sede.Ubicacion, servicios.Inventario, servicios.InventarioGlobal,
+    servicios.Pedidos, servicios.Rutas, bus, registrar: Console.WriteLine);
+var sincronizacion = new ServicioSincronizacion(
+    sede.Codigo, servicios.Inventario, servicios.InventarioGlobal, bus, Console.WriteLine);
+var conexion = new ConexionMensajeria(sede.Codigo, bus, reservas, pedidos, sincronizacion, Console.WriteLine);
+builder.Services.AddSingleton(pedidos);
+builder.Services.AddSingleton(sincronizacion);
+builder.Services.AddSingleton<IHostedService>(new MensajeriaSede(conexion, Console.WriteLine));
 
 // Los estados salen como texto ("Pendiente") y no como número, para que el frontend los muestre tal cual.
 builder.Services.AddControllers()
