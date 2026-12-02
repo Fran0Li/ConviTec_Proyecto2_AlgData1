@@ -72,6 +72,8 @@ public class ConexionMensajeriaTests
         // Como el bus se conectó antes de cancelar, el aviso a SJO sí salió.
         Assert.Equal("LIM-0007-SJO", Assert.Single(Enviados<LiberarReserva>()).IdReserva);
         Assert.Single(Enviados<SolicitudSincronizacion>());
+        // Y anuncia su propio inventario a las que ya estaban encendidas.
+        Assert.Equal("P040", Assert.Single(Assert.Single(Enviados<ActualizacionInventario>()).Lineas).Codigo);
     }
 
     [Fact]
@@ -134,6 +136,7 @@ public class ConexionMensajeriaTests
 
         Assert.True(conexion.BusIniciado);
         Assert.Single(Enviados<SolicitudSincronizacion>());
+        Assert.Single(Enviados<ActualizacionInventario>());
 
         // Ya conectada, las siguientes revisiones no vuelven a conectar ni a pedir sincronización.
         await conexion.RevisarAsync();

@@ -73,6 +73,20 @@ public class ServicioSincronizacion
         }
     }
 
+    // Le cuenta a todas las demás cuánto tiene disponible de cada uno de sus productos. Se llama al
+    // arrancar, junto con PedirSincronizacionAsync. Pedir solo trae el inventario de las que ya estaban
+    // encendidas; anunciar hace que esas también se enteren del de esta sede. Sin esto, la sede que
+    // arrancó primero vería en 0 a las que arrancaron después, hasta su primer cambio de inventario.
+    // Devuelve false si no se pudo enviar.
+    public Task<bool> AnunciarInventarioAsync()
+    {
+        LineaInventario[] existencias = local.Existencias();
+        var codigos = new string[existencias.Length];
+        for (int i = 0; i < existencias.Length; i++)
+            codigos[i] = existencias[i].Codigo;
+        return DifundirCambiosAsync(codigos);
+    }
+
     // Avisa a las demás cuánto queda disponible de estos productos. Para cambios que no pasan por
     // una reserva, por ejemplo incorporar unidades nuevas al inventario (RF-03, rol A).
     // Devuelve false si no se pudo enviar (el cambio local ya quedó hecho igual).
