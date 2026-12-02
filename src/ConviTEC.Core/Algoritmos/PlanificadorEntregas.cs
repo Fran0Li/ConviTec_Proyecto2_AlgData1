@@ -1,4 +1,5 @@
 using System;
+using ConviTEC.Core.Estructuras;
 using ConviTEC.Core.Grafo;
 using ConviTEC.Core.Modelos;
 
@@ -26,16 +27,15 @@ public class PlanificadorEntregas
             throw new ArgumentException("La sede '" + sede.Ubicacion + "' no está en la red de distribución.", nameof(sede));
 
         bool[] entregado = new bool[pedidos.Length];
-        ParadaRecorrido[] paradas = new ParadaRecorrido[pedidos.Length];
-        int cantidadParadas = 0;
+        // Las paradas se van agregando en el orden en que se visitan (ListaDinamica, diseño Tabla 10).
+        var paradas = new ListaDinamica<ParadaRecorrido>();
         string actual = grafo.NombreDe(grafo.IndiceDe(sede.Ubicacion));
         int acumulado = 0;
 
         ParadaRecorrido? parada = SiguienteParada(actual, pedidos, entregado, acumulado);
         while (parada != null)
         {
-            paradas[cantidadParadas] = parada;
-            cantidadParadas++;
+            paradas.Agregar(parada);
             actual = parada.Destino;
             acumulado = parada.TiempoAcumulado;
             parada = SiguienteParada(actual, pedidos, entregado, acumulado);
@@ -45,7 +45,7 @@ public class PlanificadorEntregas
         recorrido.CodigoSede = sede.Codigo;
         recorrido.UbicacionInicial = sede.Ubicacion;
         recorrido.FechaSalida = salida;
-        recorrido.Paradas = Recortar(paradas, cantidadParadas);
+        recorrido.Paradas = paradas.ComoArreglo();
         recorrido.IdsPedidosNoAlcanzables = NoEntregados(pedidos, entregado);
         return recorrido;
     }
@@ -148,14 +148,6 @@ public class PlanificadorEntregas
             }
         }
         return ids;
-    }
-
-    private static ParadaRecorrido[] Recortar(ParadaRecorrido[] paradas, int cantidad)
-    {
-        ParadaRecorrido[] resultado = new ParadaRecorrido[cantidad];
-        for (int i = 0; i < cantidad; i++)
-            resultado[i] = paradas[i];
-        return resultado;
     }
 
     private static bool EsPendiente(Pedido pedido)
