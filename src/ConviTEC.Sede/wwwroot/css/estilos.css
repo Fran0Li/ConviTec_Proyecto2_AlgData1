@@ -45,6 +45,21 @@ nav.menu a.activo { background: var(--fondo); color: var(--texto); font-weight: 
 main { max-width: 960px; margin: 1.5rem auto; padding: 0 1rem; }
 h2 { margin-top: 0; }
 
+form#entrada-inventario {
+  display: flex;
+  align-items: end;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin: 1rem 0;
+}
+form#entrada-inventario label { font-weight: 600; }
+form#entrada-inventario input, form#entrada-inventario select, form#entrada-inventario button {
+  padding: 0.5rem;
+  border: 1px solid var(--borde);
+  border-radius: 5px;
+}
+form#entrada-inventario button { background: var(--acento); color: white; cursor: pointer; }
+
 .tarjeta {
   background: var(--tarjeta);
   border: 1px solid var(--borde);

@@ -11,6 +11,13 @@
   <main>
     <h2>Inventario de la sede</h2>
     <div id="mensaje"></div>
+    <form id="entrada-inventario">
+      <label for="codigo-producto">Producto</label>
+      <select id="codigo-producto" required></select>
+      <label for="cantidad-entrada">Unidades nuevas</label>
+      <input id="cantidad-entrada" type="number" min="1" step="1" required>
+      <button type="submit">Incorporar unidades</button>
+    </form>
     <div id="inventario"></div>
   </main>
   <script src="js/api.js"></script>
