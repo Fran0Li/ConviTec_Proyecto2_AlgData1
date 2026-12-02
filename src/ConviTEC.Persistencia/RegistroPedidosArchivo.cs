@@ -1,17 +1,18 @@
 ﻿using System;
 using ConviTEC.Core.Contratos;
+using ConviTEC.Core.Estructuras;
 using ConviTEC.Core.Modelos;
 
 namespace ConviTEC.Persistencia;
 
 // Registro de los pedidos de la sede (implementa IRegistroPedidos, diseño 5.4 y 5.10).
 //
-// Los pedidos viven en un arreglo en memoria, en orden de llegada, y se guardan completos en pedidos.json
-// cada vez que uno cambia. Al crear el registro se lee ese archivo, así que lo guardado sobrevive a cerrar y
-// volver a abrir la sede. Los números de pedido salen del AlmacenContadores.
+// El historial de pedidos vive en una ListaDinamica (rol A, diseño Tabla 10), en orden de llegada, y se guarda
+// completo en pedidos.json cada vez que uno cambia. Al crear el registro se lee ese archivo, así que lo guardado
+// sobrevive a cerrar y volver a abrir la sede. Los números de pedido salen del AlmacenContadores.
 //
-// Por ahora buscar es recorrer el arreglo. Cuando estén las listas del rol A se cambia el almacenamiento de
-// adentro y el resto del sistema no se entera, porque solo conoce IRegistroPedidos.
+// La lista agrega al final en O(1) amortizado y da acceso por posición; buscar por id es recorrerla.
+// El resto del sistema no sabe qué estructura hay adentro, porque solo conoce IRegistroPedidos.
 public class RegistroPedidosArchivo : IRegistroPedidos
 {
     private const int CapacidadInicial = 16;
@@ -20,8 +21,7 @@ public class RegistroPedidosArchivo : IRegistroPedidos
     private readonly object candado = new object();
     private readonly IRepositorioSede repositorio;
     private readonly AlmacenContadores contadores;
-    private Pedido[] pedidos = new Pedido[CapacidadInicial];
-    private int cantidad;
+    private readonly ListaDinamica<Pedido> pedidos = new ListaDinamica<Pedido>(CapacidadInicial);
 
     // Lee pedidos.json. Lanza FormatException si está dañado. Si el contador de pedidos quedó por debajo
     // del número más alto que ya aparece en los pedidos guardados, lo sube para no repetir ids.
@@ -49,7 +49,7 @@ public class RegistroPedidosArchivo : IRegistroPedidos
         {
             lock (candado)
             {
-                return cantidad;
+                return pedidos.Cantidad;
             }
         }
     }
@@ -69,7 +69,7 @@ public class RegistroPedidosArchivo : IRegistroPedidos
         lock (candado)
         {
             int indice = IndiceDe(idPedido);
-            return indice == -1 ? null : pedidos[indice];
+            return indice == -1 ? null : pedidos.Obtener(indice);
         }
     }
 
@@ -86,24 +86,20 @@ public class RegistroPedidosArchivo : IRegistroPedidos
         lock (candado)
         {
             int indice = IndiceDe(pedido.Id);
-            Pedido? anterior = indice == -1 ? null : pedidos[indice];
+            Pedido? anterior = indice == -1 ? null : pedidos.Obtener(indice);
 
             Poner(pedido);
             try
             {
-                repositorio.GuardarPedidos(Copia());
+                repositorio.GuardarPedidos(pedidos.ComoArreglo());
             }
             catch
             {
+                // Deja la lista como estaba: devuelve el pedido anterior o quita el que se acababa de agregar.
                 if (anterior != null)
-                {
-                    pedidos[indice] = anterior;
-                }
+                    pedidos.Reemplazar(indice, anterior);
                 else
-                {
-                    cantidad--;
-                    pedidos[cantidad] = null!;
-                }
+                    pedidos.RemoverEn(pedidos.Cantidad - 1);
                 throw;
             }
         }
@@ -127,7 +123,7 @@ public class RegistroPedidosArchivo : IRegistroPedidos
     {
         lock (candado)
         {
-            return Copia();
+            return pedidos.ComoArreglo();
         }
     }
 
@@ -135,65 +131,34 @@ public class RegistroPedidosArchivo : IRegistroPedidos
     {
         lock (candado)
         {
-            int total = 0;
-            for (int i = 0; i < cantidad; i++)
+            var resultado = new ListaDinamica<Pedido>();
+            for (int i = 0; i < pedidos.Cantidad; i++)
             {
-                if (pedidos[i].Estado == estado)
-                    total++;
+                if (pedidos.Obtener(i).Estado == estado)
+                    resultado.Agregar(pedidos.Obtener(i));
             }
-
-            Pedido[] resultado = new Pedido[total];
-            int k = 0;
-            for (int i = 0; i < cantidad; i++)
-            {
-                if (pedidos[i].Estado == estado)
-                {
-                    resultado[k] = pedidos[i];
-                    k++;
-                }
-            }
-            return resultado;
+            return resultado.ComoArreglo();
         }
     }
 
-    // Reemplaza el pedido con ese id o lo agrega al final, agrandando el arreglo si se llenó.
+    // Reemplaza el pedido con ese id o lo agrega al final (la lista crece sola si se llenó).
     private void Poner(Pedido pedido)
     {
         int indice = IndiceDe(pedido.Id);
         if (indice != -1)
-        {
-            pedidos[indice] = pedido;
-            return;
-        }
-
-        if (cantidad == pedidos.Length)
-        {
-            Pedido[] mayor = new Pedido[pedidos.Length * 2];
-            for (int i = 0; i < cantidad; i++)
-                mayor[i] = pedidos[i];
-            pedidos = mayor;
-        }
-        pedidos[cantidad] = pedido;
-        cantidad++;
+            pedidos.Reemplazar(indice, pedido);
+        else
+            pedidos.Agregar(pedido);
     }
 
     private int IndiceDe(string idPedido)
     {
-        for (int i = 0; i < cantidad; i++)
+        for (int i = 0; i < pedidos.Cantidad; i++)
         {
-            if (pedidos[i].Id == idPedido)
+            if (pedidos.Obtener(i).Id == idPedido)
                 return i;
         }
         return -1;
-    }
-
-    // Arreglo del tamaño exacto, sin las casillas vacías del final.
-    private Pedido[] Copia()
-    {
-        Pedido[] copia = new Pedido[cantidad];
-        for (int i = 0; i < cantidad; i++)
-            copia[i] = pedidos[i];
-        return copia;
     }
 
     // El número de un id como "LIB-0042" (42). 0 si el id no tiene esa forma.
