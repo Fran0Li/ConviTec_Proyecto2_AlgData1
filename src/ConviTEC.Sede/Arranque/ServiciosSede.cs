@@ -11,7 +11,8 @@ public class ServiciosSede
 {
     public ServiciosSede(RepositorioSedeArchivos repositorio, GrafoDistribucion grafo, ServicioRutas rutas,
         ServicioDestinos destinos, Producto[] catalogo, RegistroReservasArchivo reservas,
-        AlmacenContadores contadores, RegistroPedidosArchivo pedidos)
+        AlmacenContadores contadores, RegistroPedidosArchivo pedidos,
+        ServicioInventario inventario, ServicioInventarioGlobal inventarioGlobal)
     {
         Repositorio = repositorio;
         Grafo = grafo;
@@ -21,6 +22,8 @@ public class ServiciosSede
         Reservas = reservas;
         Contadores = contadores;
         Pedidos = pedidos;
+        Inventario = inventario;
+        InventarioGlobal = inventarioGlobal;
     }
 
     public RepositorioSedeArchivos Repositorio { get; }
@@ -38,4 +41,7 @@ public class ServiciosSede
 
     // Todos los pedidos de la sede, guardados en pedidos.json.
     public RegistroPedidosArchivo Pedidos { get; }
+
+    public ServicioInventario Inventario { get; }
+    public ServicioInventarioGlobal InventarioGlobal { get; }
 }

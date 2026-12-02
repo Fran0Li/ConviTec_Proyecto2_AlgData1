@@ -13,7 +13,7 @@ namespace ConviTEC.Sede.Arranque;
 // con un mensaje que dice cuál; Program.cs lo muestra y no levanta la sede (RNF-16 y PR-14).
 public static class ArranqueSede
 {
-    public static ServiciosSede Iniciar(ConfiguracionSede sede, Action<string> registrar)
+    public static ServiciosSede Iniciar(ConfiguracionSede sede, Action<string> registrar, string[] sedesConocidas)
     {
         RepositorioSedeArchivos repositorio = new RepositorioSedeArchivos(sede.CarpetaDatos);
 
@@ -23,9 +23,10 @@ public static class ArranqueSede
             throw new InvalidOperationException("La ubicación \"" + sede.Ubicacion + "\" de la sede " + sede.Codigo + " no aparece en " + RepositorioSedeArchivos.ArchivoRutas + ".");
         registrar("Rutas: " + grafo.CantidadUbicaciones + " ubicaciones y " + grafo.CantidadRutas + " rutas.");
 
-        // 2. Catálogo e inventario. Falta insertarlos en el AVL (rol A).
+        // 2. Catálogo e inventario local por código.
         Producto[] catalogo = repositorio.LeerProductos();
         LineaInventario[] inventario = repositorio.LeerInventario();
+        ServicioInventario servicioInventario = new ServicioInventario(catalogo, inventario, repositorio);
         for (int i = 0; i < inventario.Length; i++)
         {
             if (!ExisteProducto(catalogo, inventario[i].Codigo))
@@ -47,12 +48,14 @@ public static class ArranqueSede
             ", pendientes de entrega: " + pedidos.Pendientes().Length + "). Ventas: " + ventas.Length +
             ". Últimos consecutivos: pedido " + contadores.UltimoPedido + ", venta " + contadores.UltimaVenta + ".");
 
-        // 5. Inventario global (la copia de las demás sedes). Falta conectar RabbitMQ y pedir sincronización.
+        // 5. La copia de las otras sedes se reconstruye sin abrir sus carpetas.
         InventarioDeSede[] global = repositorio.LeerInventarioGlobal();
+        ServicioInventarioGlobal servicioGlobal = new ServicioInventarioGlobal(
+            sede.Codigo, sedesConocidas, catalogo, servicioInventario, global, repositorio);
         registrar("Inventario global: copia de " + global.Length + " sedes.");
 
         return new ServiciosSede(repositorio, grafo, new ServicioRutas(grafo), new ServicioDestinos(grafo),
-            catalogo, reservas, contadores, pedidos);
+            catalogo, reservas, contadores, pedidos, servicioInventario, servicioGlobal);
     }
 
     private static bool ExisteProducto(Producto[] catalogo, string codigo)
