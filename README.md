@@ -275,4 +275,6 @@ Las sedes se comunican por RabbitMQ, que corre en un contenedor de Docker defini
 
 ## Diagrama UML de clases
 
-#[PEGAR UML AQUI]
+Diagrama de clases de las cuatro partes juntas (roles A, B, C y D). Cada clase tiene el color del rol que la hizo. El archivo editable está en [`docs/uml/ConviTEC_UML.drawio`](docs/uml/ConviTEC_UML.drawio) y se abre en [diagrams.net](https://app.diagrams.net).
+
+![Diagrama de clases de ConviTEC](docs/uml/ConviTEC_UML.png)
