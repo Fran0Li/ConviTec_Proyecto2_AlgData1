@@ -108,10 +108,10 @@ app.UseExceptionHandler(manejador => manejador.Run(async contexto =>
     await contexto.Response.WriteAsync("{\"mensaje\":\"Ocurrió un error en la sede. Intente de nuevo.\"}");
 }));
 
+// Sin una ruta propia para "/", UseDefaultFiles sirve index.html al entrar a la raíz.
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapControllers();
-app.MapGet("/", () => "ConviTEC: sede " + sede.Codigo + " (" + sede.Nombre + ") en construcción");
 
 Console.WriteLine("Sede " + sede.Codigo + " (" + sede.Nombre + "): puerto " + sede.Puerto + ", datos en " + sede.CarpetaDatos);
 app.Run();
