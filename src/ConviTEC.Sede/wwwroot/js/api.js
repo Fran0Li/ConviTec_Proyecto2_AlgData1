@@ -8,6 +8,7 @@ const Api = (function () {
   const PAGINAS = [
     { id: "inicio", texto: "Inicio", url: "index.html" },
     { id: "pedidos", texto: "Pedidos", url: "pedidos.html" },
+    { id: "nuevo-pedido", texto: "Nuevo pedido", url: "nuevo-pedido.html" },
     { id: "catalogo", texto: "Catálogo", url: "catalogo.html" },
     { id: "inventario", texto: "Inventario", url: "inventario.html" },
     { id: "entregas", texto: "Entregas", url: "entregas.html" },

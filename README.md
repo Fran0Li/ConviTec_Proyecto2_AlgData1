@@ -32,7 +32,7 @@ tests/
 ```bash
 dotnet build                               # compilar todo
 dotnet test                                # correr las pruebas
-dotnet run --project src/ConviTEC.Sede     # levantar una sede
+dotnet run --project src/ConviTEC.Sede -- --sede LIB   # levantar una sede (LIB, ALA, SJO o LIM)
 docker compose up -d                       # levantar RabbitMQ (con Docker Desktop abierto)
 ```
 
@@ -57,7 +57,57 @@ Al arrancar, la sede lee `appsettings.json` (RabbitMQ) y `appsettings.<CÓDIGO>.
 - **RabbitMQ en otra computadora:** cambiar `RabbitMQ:Host` en `appsettings.json`, o sin editar archivos: `RabbitMQ__Host=192.168.1.20` como variable de entorno antes de `dotnet run`. Las variables de entorno y la línea de comandos mandan sobre los archivos.
 - Si falta la sede, el código no es válido o falta su archivo, el programa lo dice en consola y termina sin levantar nada.
 
-*Pendiente: pasos completos para ejecutar las cuatro sedes en dos computadoras.*
+### Cuatro sedes en dos computadoras (PR-19)
+
+Cada computadora levanta dos sedes. RabbitMQ corre en **una sola** de ellas (la computadora 1) y la otra se conecta a esa. Las sedes no comparten carpetas: cada computadora tiene su propia copia del repositorio y cada sede lee y escribe solo su `data/<CÓDIGO>/`. Lo único que cruza de una computadora a otra son los mensajes de RabbitMQ.
+
+| Computadora | Sedes | RabbitMQ |
+|---|---|---|
+| 1 | `LIB` y `ALA` | Corre aquí (`docker compose up -d`) |
+| 2 | `SJO` y `LIM` | Se conecta a la computadora 1 |
+
+Cada sede se abre en el navegador de su propia computadora (`http://localhost:<puerto>`).
+
+**Computadora 1**
+
+1. Clonar el repositorio, cambiar a `development` y hacer `git pull`.
+2. Con Docker Desktop abierto: `docker compose up -d`.
+3. Averiguar su dirección en la red local: `ipconfig` (Windows), línea "Dirección IPv4", por ejemplo `192.168.1.20`.
+4. Permitir el puerto **5672** en el firewall de Windows (regla de entrada TCP). Sin esto la otra computadora no llega a RabbitMQ.
+5. En dos terminales:
+   ```bash
+   dotnet run --project src/ConviTEC.Sede -- --sede LIB
+   dotnet run --project src/ConviTEC.Sede -- --sede ALA
+   ```
+
+**Computadora 2**
+
+1. Clonar el repositorio, cambiar a `development` y hacer `git pull`. No hace falta Docker.
+2. Comprobar que ve a la computadora 1 (misma red o mismo Wi-Fi): `Test-NetConnection 192.168.1.20 -Port 5672` en PowerShell debe decir `TcpTestSucceeded : True`.
+3. En dos terminales, indicando dónde está RabbitMQ (cambiar la IP por la de la computadora 1):
+   ```powershell
+   $env:RabbitMQ__Host = "192.168.1.20"
+   dotnet run --project src/ConviTEC.Sede -- --sede SJO
+   ```
+   ```powershell
+   $env:RabbitMQ__Host = "192.168.1.20"
+   dotnet run --project src/ConviTEC.Sede -- --sede LIM
+   ```
+   Otra forma, sin variable de entorno: `dotnet run --project src/ConviTEC.Sede -- --sede SJO --RabbitMQ:Host=192.168.1.20`.
+
+**Comprobar que quedó bien**
+
+- En la consola de cada sede debe aparecer `Conectada a RabbitMQ.`
+- Entrar al panel `http://192.168.1.20:15672` (usuario `convitec`, contraseña `convitec2026`): en la pestaña *Queues* deben verse las colas de las cuatro sedes.
+- En `http://localhost:5103/catalogo.html` (computadora 2) la disponibilidad de `LIB` y `ALA` debe llenarse al arrancar, porque la sede pide la sincronización de inventario.
+- Hacer un pedido en una sede que no tenga todos los productos: se reparte entre las demás sedes y queda aceptado aunque ellas estén en la otra computadora.
+- Apagar una sede de la otra computadora y repetir el pedido: se cancela por tiempo límite (10 s) con su explicación; al volver a encenderla, la respuesta tardía se libera (PR-12).
+
+**Problemas comunes**
+
+- *La consola dice "Sin RabbitMQ, la sede sigue en modo local"*: la sede no llega a RabbitMQ y no se comunica con las demás. Revisar la IP, que Docker esté corriendo en la computadora 1 y el firewall del puerto 5672.
+- *Dos sedes con el mismo código al mismo tiempo*: no hacerlo. Cada sede corre en una sola computadora, porque comparten cola.
+- Si las computadoras cambian de red, la IP de la computadora 1 cambia y hay que volver a ponerla en la computadora 2.
 
 ## Datos, API y frontend de cada sede
 
@@ -86,25 +136,46 @@ Cada sede guarda sus archivos en `data/<CÓDIGO>/` (arreglos JSON). Los de abajo
 - La numeración de pedidos y ventas **no se repite** al reiniciar: se guarda en `contadores.json` y, si ese archivo se pierde, se recupera con el pedido de número más alto.
 - Al arrancar (orden del diseño 5.10) se leen rutas, catálogo, inventario, reservas, pedidos, ventas e inventario global. Si un archivo está dañado, la sede **no se levanta**, dice cuál archivo es y no lo modifica.
 
-### API REST (estado actual)
+### API REST
 
-| Método y ruta | Qué devuelve | Estado |
-|---|---|---|
-| `GET /api/sede` | Código, nombre y ubicación | Listo |
-| `GET /api/destinos` | Ubicaciones del grafo y si se llega desde la sede | Listo |
-| `GET /api/pedidos` | Historial, el más reciente primero | Listo |
-| `GET /api/pedidos/pendientes` | Pendientes de entrega, en orden de llegada | Listo |
-| `GET /api/pedidos/{id}` | Un pedido, o 404 con mensaje | Listo |
-| `GET /api/entregas/plan?salida=` | Recorrido planificado de la salida (sin entregar nada) | Listo |
-| `POST /api/entregas?salida=` | Entrega todo el recorrido y guarda las ventas | Listo |
-| `POST /api/entregas/siguiente?desde=&acumulado=&salida=` | Entrega solo en el siguiente punto (paso a paso) | Listo |
-| `POST /api/pedidos`, `/api/productos`, `/api/inventario`, ventas y estadísticas | — | Pendiente: dependen de las estructuras del rol A |
+| Método y ruta | Qué hace |
+|---|---|
+| `GET /api/sede` | Código, nombre y ubicación de la sede |
+| `GET /api/catalogo` (también `/api/productos`) | Catálogo con la disponibilidad de cada sede |
+| `GET /api/inventario` | Inventario local ordenado por código |
+| `POST /api/inventario/entradas` | Incorporar unidades `{ codigo, cantidad }` |
+| `GET /api/destinos` | Ubicaciones del grafo y si se llega desde la sede |
+| `POST /api/pedidos` | Registrar un pedido; responde `{ aceptado, mensaje, pedido }` |
+| `GET /api/pedidos` | Historial, el más reciente primero |
+| `GET /api/pedidos/pendientes` | Pendientes de entrega, en orden de llegada |
+| `GET /api/pedidos/{id}` | Un pedido, o 404 con mensaje |
+| `GET /api/entregas/plan?salida=` | Recorrido planificado de la salida (sin entregar nada) |
+| `POST /api/entregas?salida=` | Entrega todo el recorrido y guarda las ventas |
+| `POST /api/entregas/siguiente?desde=&acumulado=&salida=` | Entrega solo en el siguiente punto (paso a paso) |
+| `GET /api/ventas` | Historial de ventas |
+| `GET /api/estadisticas/producto-estrella` | Producto con mayores ingresos |
+| `GET /api/estadisticas/mas-vendidos` | Ranking por unidades vendidas |
+| `GET /api/estadisticas/peores-pedidos?k=` | Los k pedidos entregados de menor rendimiento |
+
+> Diferencia con el diseño (5.8): las entregas del recorrido se llaman `/api/entregas` y no `/api/recorridos`.
+
+Una petición incompleta o inválida (sin destino, sin productos, cantidad no positiva) responde **400** con un mensaje en español. Un rechazo por reglas del negocio (sin ruta, sin existencias, producto inexistente) responde **200** con `aceptado = false` y la explicación.
 
 Los errores de la API vienen como `{ "mensaje": "..." }` en español. Los estados de pedido salen como texto (`Registrado`, `Pendiente`, `Entregado`, `Cancelado`).
 
 ### Frontend
 
-Páginas HTML estáticas en `src/ConviTEC.Sede/wwwroot/` (`index`, `pedidos`, `pedido`, `entregas`, `catalogo`, `inventario`) con JavaScript simple: piden datos a la API y los muestran. **No hay lógica del negocio en el JS** (PR-17); los cálculos y validaciones están en el servidor. Las páginas de catálogo e inventario muestran "todavía no está disponible" hasta que existan sus endpoints.
+Páginas HTML estáticas en `src/ConviTEC.Sede/wwwroot/` con JavaScript simple: piden datos a la API, los muestran y envían lo que escribe el dependiente. **No hay lógica del negocio en el JS** (PR-17); los cálculos y validaciones están en el servidor.
+
+| Página | Qué muestra o hace |
+|---|---|
+| `index.html` | Datos de la sede y destinos alcanzables |
+| `nuevo-pedido.html` | Registrar un pedido y ver si fue aceptado o rechazado |
+| `pedidos.html` y `pedido.html` | Historial, pendientes y detalle de un pedido |
+| `catalogo.html` | Catálogo con disponibilidad por sede |
+| `inventario.html` | Inventario local y formulario para incorporar unidades |
+| `entregas.html` | Planificar la salida y entregar (todo el recorrido o paso a paso) |
+| `ventas.html` y `estadisticas.html` | Historial de ventas y estadísticas |
 
 ### Probar el reinicio de una sede (PR-14)
 
@@ -197,186 +268,11 @@ Las sedes se comunican por RabbitMQ, que corre en un contenedor de Docker defini
 ## Flujo de trabajo con Git
 
 - `development` es la rama por defecto y de integración del trabajo del equipo.
-- Cada tarea en su propia rama creada desde `development` (por ejemplo `feature/arbol-avl`).
-- Commits pequeños con mensajes descriptivos.
-- Al terminar, se une la rama directamente a `development` (sin Pull Request).
-- `main` recibe `development` solo en hitos (primera versión: 22 de noviembre).
+- Cada tarea en su propia rama creada desde `development` actualizado (por ejemplo `feature/arbol-avl`).
+- Commits pequeños con mensajes descriptivos, cada integrante con su propia cuenta.
+- Al terminar se abre un Pull Request hacia `development` y se une con **Create a merge commit** (no *squash*, para conservar los commits de cada integrante).
+- `main` recibe `development` solo en hitos.
 
 ## Diagrama UML de clases
 
-### Modelos, grafo y entregas
-
-```mermaid
-classDiagram
-    direction LR
-
-    class Producto {
-        +string Codigo
-        +string Nombre
-        +string Descripcion
-        +string Categoria
-        +decimal Precio
-    }
-    class Sede {
-        +string Codigo
-        +string Nombre
-        +string Ubicacion
-    }
-    class EstadoPedido {
-        <<enumeration>>
-        Registrado
-        Pendiente
-        Entregado
-        Cancelado
-    }
-    class DetallePedido {
-        +string CodigoProducto
-        +string NombreProducto
-        +int Cantidad
-        +decimal PrecioUnitario
-        +string CodigoSedeOrigen
-        +decimal Subtotal
-    }
-    class Pedido {
-        +string Id
-        +string CodigoSede
-        +string Destino
-        +DateTime FechaCreacion
-        +EstadoPedido Estado
-        +DetallePedido[] Detalles
-        +DateTime? FechaEntrega
-        +int TiempoTraslado
-        +decimal MontoTotal
-        +decimal Rendimiento
-        +SedesParticipantes() string[]
-        +Confirmar()
-        +Cancelar(motivo)
-        +MarcarEntregado(fecha, minutos)
-    }
-    class Venta {
-        +string Id
-        +string IdPedido
-        +string CodigoSede
-        +DateTime Fecha
-        +DetallePedido[] Detalles
-        +int TiempoTraslado
-        +decimal MontoTotal
-        +decimal Rendimiento
-        +DesdePedido(pedido)$ Venta
-    }
-    class EstadoReserva {
-        <<enumeration>>
-        Pendiente
-        Confirmada
-        Liberada
-        Rechazada
-    }
-    class Reserva {
-        +string IdReserva
-        +string IdPedido
-        +string SedeSolicitante
-        +string SedeDuena
-        +LineaReserva[] Lineas
-        +EstadoReserva Estado
-        +DateTime FechaVencimiento
-        +EstaVencida(ahora) bool
-        +Confirmar()
-        +Liberar()
-    }
-    class LineaReserva {
-        +string CodigoProducto
-        +int Cantidad
-    }
-    class Recorrido {
-        +string CodigoSede
-        +string UbicacionInicial
-        +DateTime FechaSalida
-        +ParadaRecorrido[] Paradas
-        +string[] IdsPedidosNoAlcanzables
-        +int TiempoTotal
-    }
-    class ParadaRecorrido {
-        +string Destino
-        +string[] Camino
-        +int TiempoTramo
-        +int TiempoAcumulado
-        +string[] IdsPedidos
-    }
-
-    class Ruta {
-        +string Id
-        +string Origen
-        +string Destino
-        +int Tiempo
-    }
-    class GrafoDistribucion {
-        -string[] ubicaciones
-        -int[,] matriz
-        +AgregarUbicacion(nombre) int
-        +AgregarRuta(origen, destino, tiempo)
-        +IndiceDe(nombre) int
-        +Tiempo(i, j) int
-    }
-    class CargadorGrafo {
-        <<static>>
-        +DesdeJson(json)$ GrafoDistribucion
-        +DesdeRutas(rutas)$ GrafoDistribucion
-    }
-    class Dijkstra {
-        <<static>>
-        +Calcular(grafo, origen)$ ResultadoDijkstra
-    }
-    class ResultadoDijkstra {
-        -int[] distancia
-        -int[] anterior
-        +EsAlcanzable(destino) bool
-        +TiempoHasta(destino) int
-        +CaminoHasta(destino) string[]
-    }
-    class ServicioRutas {
-        +ValidarDestino(sede, destino) ValidacionRuta
-        +DestinosAlcanzables(sede) string[]
-    }
-    class HorarioSalidas {
-        <<static>>
-        +ProximaSalida(ahora)$ DateTime
-        +PedidosParaSalida(pedidos, salida)$ Pedido[]
-    }
-    class PlanificadorEntregas {
-        +Planificar(sede, pedidos, salida) Recorrido
-        +SiguienteEntrega(ubicacion, pedidos) ParadaRecorrido
-    }
-    class ServicioEntregas {
-        +PlanificarSalida(sede, pendientes, salida) Recorrido
-        +EntregarSiguiente(sede, desde, acumulado) PasoEntrega
-        +RegistrarEntregas(recorrido) Venta[]
-    }
-    class IRegistroPedidos {
-        <<interface>>
-        +Buscar(id) Pedido
-        +Guardar(pedido)
-    }
-
-    Pedido "1" *-- "1..*" DetallePedido
-    Pedido --> EstadoPedido
-    Venta "1" *-- "1..*" DetallePedido
-    Venta ..> Pedido : se crea desde
-    Reserva "1" *-- "1..*" LineaReserva
-    Reserva --> EstadoReserva
-    Recorrido "1" *-- "0..*" ParadaRecorrido
-    CargadorGrafo ..> Ruta : lee
-    CargadorGrafo ..> GrafoDistribucion : crea
-    Dijkstra ..> GrafoDistribucion : recorre
-    Dijkstra ..> ResultadoDijkstra : devuelve
-    ServicioRutas --> GrafoDistribucion
-    ServicioRutas ..> Dijkstra
-    PlanificadorEntregas --> GrafoDistribucion
-    PlanificadorEntregas ..> Dijkstra : en cada parada
-    PlanificadorEntregas ..> Recorrido : crea
-    ServicioEntregas --> PlanificadorEntregas
-    ServicioEntregas --> IRegistroPedidos
-    ServicioEntregas ..> HorarioSalidas
-    ServicioEntregas ..> Venta : crea
-```
-
-*Faltan las clases de los demás roles (estructuras, inventario, mensajes y persistencia).*
+#[PEGAR UML AQUI]

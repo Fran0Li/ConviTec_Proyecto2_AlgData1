@@ -165,6 +165,29 @@ public class ServicioSincronizacionTests
     }
 
     [Fact]
+    public async Task AnunciarInventario_DifundeLoDisponibleDeTodosLosProductos()
+    {
+        local.Reservar(new[] { new ConviTEC.Core.Modelos.LineaReserva("P040", 2) }, out _);
+
+        Assert.True(await servicio.AnunciarInventarioAsync());
+
+        Sobre sobre = Assert.Single(bus.Enviados);
+        Assert.True(sobre.EsDifusion);
+        var act = Assert.IsType<ActualizacionInventario>(sobre.Contenido);
+        Assert.Equal(2, act.Lineas.Length);
+        Assert.Contains(act.Lineas, l => l.Codigo == "P040" && l.Cantidad == 8);
+        Assert.Contains(act.Lineas, l => l.Codigo == "P007" && l.Cantidad == 3);
+    }
+
+    [Fact]
+    public async Task AnunciarInventario_SinRabbitMQ_DevuelveFalseSinLanzar()
+    {
+        bus.Fallar = true;
+
+        Assert.False(await servicio.AnunciarInventarioAsync());
+    }
+
+    [Fact]
     public void RegistrarEn_AtiendeLosTresTipos()
     {
         var despachador = new Despachador("LIM", registrar: _ => { });
@@ -210,6 +233,26 @@ public class SincronizacionEntreSedesTests
         Assert.Equal(20, lim.Global.Disponible("SJO", "P040"));
         Assert.Equal(4, lim.Global.Disponible("SJO", "P007"));
         Assert.Equal(0, lim.Global.Disponible("LIM", "P040"));   // no guarda copia de sí misma
+    }
+
+    [Fact]
+    public async Task LaSedeQueArrancaDespues_SeAnunciaALasQueYaEstaban()
+    {
+        // SJO arranca sola: pide la sincronización y nadie le contesta.
+        var sjo = Sede("SJO", ("P040", 20));
+        await sjo.Sync.PedirSincronizacionAsync();
+        await red.EsperarSilencioAsync();
+        Assert.Equal(0, sjo.Global.Disponible("LIM", "P040"));
+
+        // LIM arranca después: pide y además anuncia su inventario.
+        var lim = Sede("LIM", ("P040", 5), ("P007", 2));
+        await lim.Sync.PedirSincronizacionAsync();
+        await lim.Sync.AnunciarInventarioAsync();
+        await red.EsperarSilencioAsync();
+
+        Assert.Equal(20, lim.Global.Disponible("SJO", "P040"));   // LIM sabe de SJO (por pedir)
+        Assert.Equal(5, sjo.Global.Disponible("LIM", "P040"));    // y SJO sabe de LIM (por el anuncio)
+        Assert.Equal(2, sjo.Global.Disponible("LIM", "P007"));
     }
 
     [Fact]

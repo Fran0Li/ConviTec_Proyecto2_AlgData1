@@ -1,0 +1,7 @@
+/* Estilos de la página de nuevo pedido. Solo apariencia. */
+.campo { display: flex; flex-direction: column; gap: 0.3rem; max-width: 22rem; margin-bottom: 1rem; }
+.campo label { font-weight: 600; }
+select { padding: 0.45rem 0.5rem; border: 1px solid var(--borde); border-radius: 6px; font: inherit; background: var(--tarjeta); }
+input.cantidad { width: 6rem; text-align: right; }
+.mensaje.ok { background: #e1f4e7; color: var(--ok); border: 1px solid #a9d9b8; }
+#resultado .tarjeta p { margin: 0.3rem 0; }
